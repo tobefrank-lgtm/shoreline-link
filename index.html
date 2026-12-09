@@ -334,14 +334,14 @@ function stnHtml(cm){
   if(d.closed)return h+'<div class="sx">Link is not running now.</div></div>';
   const lab=d.l1?{sb:'↓ Southbound',nb:'↑ Northbound'}:{sb:'→ Eastbound',nb:'← Westbound'};
   for(const k of ['nb','sb']){
-    const up=(d[k]||[]).filter(a=>a.t-n>-30000).slice(0,3);
+    const up=(d[k]||[]).filter(a=>a.t-n>-30000).slice(0,1);
     h+=`<div class="sd"><div class="sh">${lab[k]}</div>`;
     h+=up.length?up.map(a=>{const m=Math.max(0,Math.floor((a.t-n)/60000)),ln=a.line==='2'?'2':'1';
       return `<div class="sr${a.live?'':' sc'}"><span class="badge b${ln}">${ln}</span><span class="dn">${esc(a.head)}</span><span class="sm${m<=2?' now':''}">${m===0?'Now':m+' min'}${a.live?'':'*'}</span></div>`}).join('')
       :'<div class="sx">No trains in the next hour</div>';
     h+='</div>';
   }
-  if([...(d.nb||[]),...(d.sb||[])].some(a=>!a.live))h+='<div class="sx" style="margin-top:4px">* scheduled, no live time yet</div>';
+  if(['nb','sb'].some(k=>{const a=(d[k]||[]).filter(a=>a.t-n>-30000)[0];return a&&!a.live}))h+='<div class="sx" style="margin-top:4px">* scheduled, no live time yet</div>';
   return h+'</div>';
 }
 async function stnLoad(cm){
