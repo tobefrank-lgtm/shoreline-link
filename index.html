@@ -136,6 +136,16 @@ h1{font-size:clamp(21px,4.5vw,32px);line-height:1.05;margin:0;font-weight:800;fo
 .tpl .badge{width:15px;height:15px;font-size:9px}
 .tpr{color:#555}.tpr b{color:#111}
 .tpc{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;margin:0 0 2px}
+/* station popup */
+.sp{min-width:190px}.sp .tpl{font-size:13px}
+.sd+.sd{margin-top:6px}
+.sh{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#555;border-bottom:1px solid #ddd;padding-bottom:2px;margin-bottom:3px}
+.sr{display:flex;align-items:center;gap:5px;padding:1px 0}
+.sr .badge{width:14px;height:14px;font-size:8.5px;flex:none}
+.sr .dn{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr .sm{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sr .sm.now{color:var(--red)}.sr.sc .sm{font-weight:600;color:#777}
+.sx{color:#777;font-size:11px}
 .tpx{margin-top:4px;padding-top:4px;border-top:1px solid #ddd;font-weight:700}
 .legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:var(--mute);margin-top:10px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -144,7 +154,7 @@ footer{margin-top:24px;border-top:1px solid var(--rule);padding-top:10px;font-si
 </style>
 <section class="dia">
   <h2>Trains on the map</h2>
-  <p class="note">Arrows are moving trains, pointing the way they are heading. A pulsing square is a train stopped at a station. Tap any train for details.</p>
+  <p class="note">Arrows are moving trains, pointing the way they are heading. A pulsing square is a train stopped at a station. Tap any train or station for details.</p>
   <div id="map"></div>
   <div class="legend"><span><i class="sw" style="background:var(--l1)"></i>1 Line</span><span><i class="sw" style="background:var(--l2)"></i>2 Line</span><span>▲ moving</span><span><i class="sw" style="background:#3a3f44;width:10px;height:10px;border-radius:3px"></i>stopped</span><span><i class="sw" style="background:var(--red);width:10px;height:10px;border-radius:50%"></i>your stations</span></div>
 </section>
@@ -225,7 +235,10 @@ function drawShapes(routes){
     const h=HOME.test(s.name),nm=NAMES[s.name]||s.name;
     const key=!h&&KEY.test(s.name);
     const cm=L.circleMarker([s.lat,s.lon],{pane:'stations',radius:6,color:h?'#e4002b':'#3a3f44',weight:h?3.5:3,fillColor:'#fff',fillOpacity:1})
-      .bindTooltip(esc(nm),{permanent:true,direction:'right',offset:[8,0],className:h?'stn':key?'stl key':'stl'}).addTo(map);
+      .bindTooltip(esc(nm),{permanent:true,interactive:true,direction:'right',offset:[8,0],className:h?'stn':key?'stl key':'stl'})
+      .bindPopup('',{className:'tp',minWidth:190,maxWidth:250}).addTo(map);
+    cm._s=s.name;
+    cm.on('popupopen',()=>stnOpen(cm));cm.on('popupclose',()=>{clearInterval(cm._tick);cm._d=null});
     dots.push(cm);
     if(h)home.push([s.lat,s.lon]);
   }
@@ -311,6 +324,35 @@ function info(m){
   if(f)h+=`<div class="tpx">Shoreline South in ${Math.max(0,Math.round((f.t-n)/60000))} min${f.arr?' · UW at '+hm(f.arr):''}</div>`;
   if(g)h+=`<div class="tpx">UW in ${Math.max(0,Math.round((g.t-n)/60000))} min${g.arr?' · Shoreline South at '+hm(g.arr):''}</div>`;
   return h;
+}
+/* station popup: next trains both ways, refreshed every 20 s while open */
+function stnHtml(cm){
+  const d=cm._d,n=now(),nm=esc(nmz(cm._s));
+  let h=`<div class="sp"><div class="tpl"><b>${nm}</b></div>`;
+  if(!d)return h+'<div class="sx">Loading next trains…</div></div>';
+  if(d.err)return h+'<div class="sx">Could not load trains, retrying…</div></div>';
+  if(d.closed)return h+'<div class="sx">Link is not running now.</div></div>';
+  const lab=d.l1?{sb:'↓ Southbound',nb:'↑ Northbound'}:{sb:'→ Eastbound',nb:'← Westbound'};
+  for(const k of ['nb','sb']){
+    const up=(d[k]||[]).filter(a=>a.t-n>-30000).slice(0,3);
+    h+=`<div class="sd"><div class="sh">${lab[k]}</div>`;
+    h+=up.length?up.map(a=>{const m=Math.max(0,Math.floor((a.t-n)/60000)),ln=a.line==='2'?'2':'1';
+      return `<div class="sr${a.live?'':' sc'}"><span class="badge b${ln}">${ln}</span><span class="dn">${esc(a.head)}</span><span class="sm${m<=2?' now':''}">${m===0?'Now':m+' min'}${a.live?'':'*'}</span></div>`}).join('')
+      :'<div class="sx">No trains in the next hour</div>';
+    h+='</div>';
+  }
+  if([...(d.nb||[]),...(d.sb||[])].some(a=>!a.live))h+='<div class="sx" style="margin-top:4px">* scheduled, no live time yet</div>';
+  return h+'</div>';
+}
+async function stnLoad(cm){
+  try{const d=await get('stn&s='+encodeURIComponent(cm._s));if(!cm.isPopupOpen())return;cm._d=d.error?{err:1}:d}
+  catch(e){if(!cm.isPopupOpen())return;if(!cm._d||cm._d.err)cm._d={err:1}}
+  cm.setPopupContent(stnHtml(cm));
+}
+function stnOpen(cm){
+  cm._d=null;cm.setPopupContent(stnHtml(cm));stnLoad(cm);
+  clearInterval(cm._tick);let i=0;
+  cm._tick=setInterval(()=>{if(document.hidden)return;if(++i%4===0)stnLoad(cm);else cm.setPopupContent(stnHtml(cm))},5000);
 }
 function drawTrains(trains){
   const keep=new Set();
