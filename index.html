@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-title" content="Link">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Link at Shoreline</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2328813F%22/%3E%3Ctext x=%2232%22 y=%2244%22 font-family=%22Arial%22 font-weight=%22900%22 font-size=%2234%22 fill=%22white%22 text-anchor=%22middle%22%3E1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm station departure board, glanceable from across a room
+   IDEA: a platform countdown sign plus a live map of the line
+   PICTURE: big minute numerals for the two trips; a street map with the green and blue lines side by side and arrow trains gliding on it
+   COLOUR and TYPE: white or near black ground, Link green and blue, signal red for trains due now and our stations; Archivo
+   LAYOUT: next-train panel, two trip boards (stacked on phones), then the map */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0f10);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#e3e3e3,#2a2c2e);--card:light-dark(#f6f6f4,#17191b);--red:#e4002b;--l1:#28813F;--l2:#007CAD}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1100px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;border-top:5px solid var(--ink);padding-top:10px}
+h1{font-size:clamp(21px,4.5vw,32px);line-height:1.05;margin:0;font-weight:800;font-stretch:112%;text-wrap:balance}
+#status{color:var(--mute);font-size:12.5px}
+#status.err{color:var(--red)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--l1);margin-right:6px;vertical-align:1px}
+#status.err .dot{background:var(--red)}
+.best{margin-top:16px;background:var(--ink);color:var(--bg);border-radius:14px;padding:16px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+.half{padding:2px clamp(12px,3vw,22px)}.half+.half{border-left:1px solid color-mix(in srgb,var(--bg) 25%,transparent)}
+.best .k{font-size:11px;font-weight:700;opacity:.75}
+.best .big{font-size:clamp(22px,6vw,34px);font-weight:800;line-height:1.05;font-stretch:108%;margin:6px 0 4px;white-space:nowrap}
+.best .sub{font-size:12px;line-height:1.3}
+.best .big.now{color:#ff5a6e}
+.best .alt{font-size:11px;opacity:.75;margin-top:5px;line-height:1.3}
+.alerts{margin-top:14px;display:grid;gap:8px}
+.alert{border-left:4px solid #f2a900;background:var(--card);border-radius:8px;padding:6px 10px;font-size:12.5px}
+.alert summary{cursor:pointer;font-weight:700;list-style:none}
+.alert summary::-webkit-details-marker{display:none}
+.alert p{margin:8px 0 0;font-size:14px;color:var(--mute);white-space:pre-line}
+.alert .more{font-weight:600;font-size:13px;color:var(--mute);text-decoration:underline;margin-left:4px}
+.ok{border-left:4px solid var(--l1);background:var(--card);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600}
+</style>
+<div class="band">
+<header>
+  <h1>Link at Shoreline</h1>
+  <div id="status"><span class="dot"></span>Connecting…</div>
+</header>
+
+<section class="alerts" id="alerts"></section>
+
+<style>
+.trips{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(8px,2.5vw,20px);margin-top:16px}
+.st{background:var(--card);border-radius:14px;padding:18px 18px 8px}
+.st h2{margin:0 0 8px;font-size:17px;font-weight:800;font-stretch:108%;line-height:1.2}
+.st h2 span{color:var(--mute);font-weight:600}
+.list{border-top:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:5em minmax(0,1fr);gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:center}
+.row:last-child{border-bottom:0}
+.min{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;grid-row:span 3}
+.min.now{color:var(--red)}
+.min small{font-size:14px;font-weight:600;margin-left:2px}
+.dest{font-size:15px;line-height:1.25;display:flex;gap:6px;align-items:center}
+.badge{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:12px;font-weight:800}
+.b1{background:var(--l1)}.b2{background:var(--l2)}
+.leave{font-size:13px;color:var(--mute);white-space:nowrap}
+.leave.now{color:var(--red);font-weight:700}
+.sched{font-size:12px;color:var(--mute)}
+.eta{font-size:13px;font-weight:700;white-space:nowrap}
+.empty{color:var(--mute);padding:12px 0;font-size:14px}
+@media(max-width:640px){
+  .st{padding:12px 10px 4px;border-radius:12px}
+  .st h2{font-size:12px;line-height:1.2;margin-bottom:5px}.st h2 span{display:block}
+  .row{grid-template-columns:minmax(0,1fr);gap:1px;padding:6px 0}
+  .min{grid-row:auto;font-size:19px}.min.now{color:var(--red)}
+.min small{font-size:10px}
+  .dest{font-size:11px;gap:4px}.badge{width:14px;height:14px;font-size:9px}
+  .eta{font-size:10px;white-space:normal;line-height:1.25}
+  .sched{font-size:11px}
+}
+</style>
+<section class="trips">
+  <article class="st">
+    <h2>Shoreline South <span>→ UW</span></h2>
+    <div class="list" id="l-from"><p class="empty">Loading…</p></div>
+  </article>
+  <article class="st">
+    <h2>UW <span>→ Shoreline South</span></h2>
+    <div class="list" id="l-home"><p class="empty">Loading…</p></div>
+  </article>
+</section>
+
+<style>
+.dia{margin-top:24px}
+.dia h2{font-size:15px;font-weight:800;margin:0 0 2px;font-stretch:108%}
+.note{color:var(--mute);font-size:11.5px;margin:0 0 10px;line-height:1.4}
+#map{height:clamp(360px,62vh,640px);border-radius:14px;overflow:hidden;background:var(--card)}
+@media(max-width:640px){
+  .band{min-height:100dvh;display:flex;flex-direction:column;padding:10px 12px 8px}
+  header{flex-wrap:nowrap;border-top-width:4px;padding-top:6px}
+  h1{font-size:19px}#status{font-size:10.5px;white-space:nowrap}
+  .alerts{margin-top:8px}.trips{margin-top:8px}
+  .dia{flex:1;display:flex;flex-direction:column;min-height:0;margin-top:8px}
+  .dia h2,.dia .note,footer{display:none}
+  #map{flex:1;min-height:220px;height:auto;margin:0}
+  .legend{margin:6px 0 0;justify-content:center;font-size:10px;gap:2px 10px}
+}
+#map.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+.leaflet-container{font:12px Archivo,sans-serif}
+.leaflet-control-attribution{font-size:9px!important}
+.tr{position:relative;width:17px;height:17px;display:grid;place-items:center}
+.tr .arr{position:absolute;inset:0;z-index:0;overflow:visible;transition:transform .6s;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.tr .arr path,.tr .arr rect{stroke:#fff;stroke-width:3.5;stroke-linejoin:round}
+.tr b{position:relative;z-index:1;color:#fff;font-size:7px;font-weight:800;line-height:1;margin-top:1px}
+#map.far .tr b{display:none}
+.stn,.stl{background:none;border:0;box-shadow:none;padding:0;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.stn{font:800 10px Archivo,sans-serif}
+.stl{font:600 10px Archivo,sans-serif;color:#333}
+.stn::before,.stl::before{display:none}
+
+.tr{transition:scale .3s}#map.mid .tr{scale:.9}#map.far .tr{scale:.75}
+.tr.stop::after{content:"";position:absolute;inset:-1px;border-radius:4px;border:3px solid currentColor;animation:ping 1.6s ease-out infinite;opacity:0}
+.tr.stop{color:#3a3f44}
+@keyframes ping{0%{transform:scale(.7);opacity:.8}100%{transform:scale(1.35);opacity:0}}
+.tp .leaflet-popup-content{margin:8px 10px;font:12px/1.35 Archivo,sans-serif}
+.tpl{display:flex;gap:5px;align-items:center;font-size:12.5px;margin-bottom:4px}
+.tpl .badge{width:15px;height:15px;font-size:9px}
+.tpr{color:#555}.tpr b{color:#111}
+.tpc{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;margin:0 0 2px}
+.tpx{margin-top:4px;padding-top:4px;border-top:1px solid #ddd;font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:var(--mute);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:22px;height:8px;border-radius:3px;display:inline-block}
+footer{margin-top:24px;border-top:1px solid var(--rule);padding-top:10px;font-size:11px;color:var(--mute)}
+</style>
+<section class="dia">
+  <h2>Trains on the map</h2>
+  <p class="note">Arrows are moving trains, pointing the way they are heading. A pulsing square is a train stopped at a station. Tap any train for details.</p>
+  <div id="map"></div>
+  <div class="legend"><span><i class="sw" style="background:var(--l1)"></i>1 Line</span><span><i class="sw" style="background:var(--l2)"></i>2 Line</span><span>▲ moving</span><span><i class="sw" style="background:#3a3f44;width:10px;height:10px;border-radius:3px"></i>stopped</span><span><i class="sw" style="background:var(--red);width:10px;height:10px;border-radius:50%"></i>your stations</span></div>
+</section>
+<footer>Data from Sound Transit via OneBusAway, provided as is. Times marked "scheduled" have no live prediction yet.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-polylineoffset@1.1.1/leaflet.polylineoffset.js"></script>
+<script>
+{
+const API='https://script.google.com/macros/s/AKfycby4bHoUCdLG4m08losy_IID9hya-7n4qNlGsNwcKeRUfQB2iLdyyENhYf73WZjdQ-eu1A/exec';
+const POLL=10000, IDLE=30*60000, PHONE=matchMedia('(max-width:640px)');
+const HOME=/Shoreline South|Univ(ersity)? of Washington/i;
+const NAMES={'Univ of Washington':'University of Washington'};
+const LEGS={from:{to:'UW'},home:{to:'Shoreline South'}};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const once=a=>fetch(API+'?a='+a+'&r='+Date.now(),{credentials:'omit',cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('http');return r.json()});
+async function get(a){for(let i=0;;i++){try{return await once(a)}catch(e){if(i>=2)throw e;await new Promise(r=>setTimeout(r,1200*(i+1)))}}}
+let fails=0,timer=null,skew=0,lastTouch=Date.now(),paused=false,shapesDone=false;
+const data={from:null,home:null};
+
+function setStatus(msg,err){const s=$('status');s.className=err?'err':'';s.innerHTML='<span class="dot"></span>'+esc(msg)}
+const hm=t=>new Date(t-skew).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const now=()=>Date.now()+skew;
+
+/* boards */
+function upcoming(k){const n=now();return ((data[k]||{}).list||[]).filter(a=>a.t-n>-30000)}
+function renderList(k){
+  const el=$('l-'+k),up=upcoming(k).slice(0,PHONE.matches?3:4),n=now();
+  if(!data[k]){el.innerHTML='<p class="empty">No data right now</p>';return}
+  if(!up.length){el.innerHTML='<p class="empty">No trains in the next hour</p>';return}
+  el.innerHTML=up.map(a=>{
+    const m=Math.max(0,Math.floor((a.t-n)/60000));
+    const ln=a.line==='2'?'2':'1';
+    return `<div class="row"><div class="min${m<=2?' now':''}">${m===0?'Now':m+'<small>min</small>'}</div>
+      <div class="dest"><span class="badge b${ln}">${ln}</span>${esc(a.head)}</div>
+      ${a.live?'':'<div><span class="sched">scheduled</span></div>'}
+      ${a.arr?`<div class="eta">Gets you to ${LEGS[k].to} at ${hm(a.arr)}</div>`:''}</div>`;
+  }).join('');
+}
+function renderAlerts(list,unknown){
+  if(unknown){$('alerts').innerHTML='';return}
+  $('alerts').innerHTML=list&&list.length
+    ?list.map(a=>`<details class="alert"><summary>⚠ ${esc(a.title)} <span class="more">Details</span></summary>${a.body?`<p>${esc(a.body)}</p>`:''}</details>`).join('')
+    :'<div class="ok">✓ No service alerts for Shoreline South or UW</div>';
+}
+function render(){renderList('from');renderList('home')}
+
+/* map */
+const C={'1':'#28813F','2':'#007CAD'};
+const AREA=L.latLngBounds([47.05,-122.85],[48.15,-121.75]);
+const dark=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light';
+const map=L.map('map',{maxBounds:AREA,maxBoundsViscosity:1,minZoom:9,maxZoom:17}).setView([47.71,-122.31],12);
+map.createPane('stations').style.zIndex=450;
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,bounds:AREA,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+if(dark)$('map').classList.add('dark');
+function decode(str){
+  const pts=[];let i=0,lat=0,lng=0;
+  while(i<str.length){
+    for(const k of [0,1]){let b,sh=0,r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=r&1?~(r>>1):r>>1;if(k)lng+=d;else lat+=d}
+    pts.push([lat/1e5,lng/1e5]);
+  }
+  return pts;
+}
+function drawShapes(routes){
+  const seen=new Set(),home=[];
+  const LYN=[47.8154,-122.2952],d2=(a,b)=>(a[0]-b[0])**2+((a[1]-b[1])*.67)**2;
+  for(const r of routes){
+    const all=r.lines.map(decode);segs[r.n]=all;
+    let pts=all.reduce((a,b)=>b.length>a.length?b:a,[]);
+    if(pts.length&&d2(pts[pts.length-1],LYN)<d2(pts[0],LYN))pts=pts.slice().reverse();
+    tracks.push({n:r.n,pl:L.polyline(pts,{color:C[r.n],opacity:.95,smoothFactor:1.5,lineJoin:'round',lineCap:'round'}).addTo(map)});
+  }
+  for(const r of routes)for(const s of r.stops){
+    if(seen.has(s.name))continue;seen.add(s.name);stations.push(s);
+    const h=HOME.test(s.name),nm=NAMES[s.name]||s.name;
+    const key=!h&&KEY.test(s.name);
+    const cm=L.circleMarker([s.lat,s.lon],{pane:'stations',radius:6,color:h?'#e4002b':'#3a3f44',weight:h?3.5:3,fillColor:'#fff',fillOpacity:1})
+      .bindTooltip(esc(nm),{permanent:true,direction:'right',offset:[8,0],className:h?'stn':key?'stl key':'stl'}).addTo(map);
+    dots.push(cm);
+    if(h)home.push([s.lat,s.lon]);
+  }
+  homeB=home;refit();
+  styleTracks();tierStations();
+}
+const segs={},stations=[],tracks=[],dots=[],R=Math.PI/180;
+let homeB=null,touched=false;
+// Keep Shoreline South and UW framed as the layout settles, until the viewer moves the map
+const refit=()=>{map.invalidateSize();if(!touched&&homeB&&homeB.length===2){map.fitBounds(homeB,{padding:[30,30]});map.panTo(L.latLngBounds(homeB).getCenter(),{animate:false})}setTimeout(declutter,50)};
+// Keep every station name that fits; hide only names that would overlap one already placed (ours first, then main stations)
+function declutter(){
+  const els=[...document.querySelectorAll('.leaflet-tooltip.stn,.leaflet-tooltip.stl.key,.leaflet-tooltip.stl:not(.key)')];
+  const placed=[],hit=(a,b)=>!(a.right+3<b.left||b.right+3<a.left||a.bottom+1<b.top||b.bottom+1<a.top);
+  for(const el of els){
+    el.style.visibility='';const r=el.getBoundingClientRect();
+    if(placed.some(p=>hit(p,r)))el.style.visibility='hidden';else placed.push(r);
+  }
+}
+map.on('zoomend',()=>setTimeout(declutter,0));
+new ResizeObserver(refit).observe($('map'));
+for(const ev of ['pointerdown','wheel','touchstart'])$('map').addEventListener(ev,()=>{touched=true},{passive:true});
+const KEY=/Lynnwood City|Northgate|Westlake|Chinatown|International District|SeaTac|Federal Way|Bellevue Downtown|Downtown Bellevue|Downtown Redmond|South Bellevue/i;
+// Fewer names and smaller dots as you zoom out: all names, then main stations, then just ours
+function tierStations(){
+  const z=map.getZoom(),el=$('map');
+  el.classList.toggle('mid',z===10);el.classList.toggle('far',z<10);
+  const r=z>=12?6:z>=11?5:z>=10?4:3;for(const d of dots)d.setRadius(r);
+}
+map.on('zoomend',tierStations);
+// Line width and spacing follow the zoom so the two lines stay clean when zoomed out
+function styleTracks(){
+  const z=map.getZoom(),off=!!L.Polyline.prototype.setOffset&&z>=13;
+  const w=z>=15?8:z>=14?7:z>=13?6:z>=12?4:3;
+  for(const t of tracks){
+    if(off){t.pl.setStyle({weight:w});t.pl.setOffset(t.n==='1'?-w/2:w/2)}
+    else{if(t.pl.setOffset)t.pl.setOffset(0);t.pl.setStyle({weight:t.n==='2'?w*2+2:w});if(t.n==='1')t.pl.bringToFront()}
+  }
+}
+map.on('zoomend',styleTracks);
+function nearStation(p){let best=null;for(const s of stations){const d=map.distance(p,[s.lat,s.lon]);if(!best||d<best.d)best={d,s}}return best}
+const brg=(a,b)=>(Math.atan2((b[1]-a[1])*Math.cos(a[0]*R),b[0]-a[0])/R+360)%360;
+// Snap a rough direction to the angle of the track under the train
+function snap(line,p,b){
+  if(b==null||!segs[line])return b;
+  const k=Math.cos(p[0]*R);let best=null;
+  for(const pts of segs[line])for(let i=0;i<pts.length-1;i++){
+    const a=pts[i],c=pts[i+1],ax=(a[1]-p[1])*k,ay=a[0]-p[0],dx=(c[1]-a[1])*k,dy=c[0]-a[0],L2=dx*dx+dy*dy||1e-12;
+    const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)),ex=ax+t*dx,ey=ay+t*dy,d=ex*ex+ey*ey;
+    if(!best||d<best.d)best={d,th:brg(a,c)};
+  }
+  if(!best||Math.sqrt(best.d)*111000>200)return b;
+  const diff=x=>Math.abs(((x-b)%360+540)%360-180);
+  return Math.round(diff(best.th)<=diff((best.th+180)%360)?best.th:(best.th+180)%360);
+}
+const icon=line=>L.divIcon({className:'',html:`<div class="tr"><svg class="arr" viewBox="0 0 34 34" width="17" height="17"><path class="tri" d="M17 .5L33 28.5H1Z" fill="${C[line]}"/><rect class="sq" x="6" y="6" width="22" height="22" rx="5" fill="${C[line]}"/></svg><b>${line}</b></div>`,iconSize:[17,17],iconAnchor:[8.5,8.5],popupAnchor:[0,-6]});
+function aim(m,b,stop){
+  const el=m.getElement();if(!el)return;
+  el.querySelector('.tr').classList.toggle('stop',!!stop);
+  const has=b!=null&&!stop;
+  el.querySelector('.tri').style.display=has?'':'none';el.querySelector('.sq').style.display=has?'none':'';
+  if(has)el.querySelector('.arr').style.transform=`rotate(${b}deg)`;
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function glide(m,to,ms){
+  const from=m.getLatLng(),t0=performance.now();
+  if(still||from.distanceTo(to)>3000){m.setLatLng(to);return}
+  cancelAnimationFrame(m._raf);
+  const step=t=>{const k=Math.min(1,(t-t0)/ms);m.setLatLng([from.lat+(to[0]-from.lat)*k,from.lng+(to[1]-from.lng)*k]);if(k<1)m._raf=requestAnimationFrame(step)};
+  m._raf=requestAnimationFrame(step);
+}
+const marks={};
+const dur=s=>{s=Math.max(0,Math.round(s));return s<60?s+' sec':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' sec'};
+const nmz=n=>NAMES[n]||n;
+function info(m){
+  const t=m._t,el=(Date.now()-m._at)/1000,line=t.line==='2'?'2':'1',n=now();
+  let h=`<div class="tpl"><span class="badge b${line}">${line}</span><b>${esc(t.head)}</b></div>`;
+  if(m._stop)h+=`<div class="tpc">Stopped at ${esc(nmz(m._stop))}</div>`;
+  else if(t.ns&&typeof t.nt==='number'){const left=t.nt-el;h+=`<div class="tpr">Next stop <b>${esc(nmz(t.ns))}</b></div><div class="tpc">${left<=5?'Arriving now':'in '+dur(left)}</div>`}
+  if(typeof t.dev==='number'&&Math.abs(t.dev)>=60)h+=`<div class="tpr">Running ${Math.round(Math.abs(t.dev)/60)} min ${t.dev>0?'late':'early'}</div>`;
+  else if(typeof t.dev==='number')h+='<div class="tpr">On time</div>';
+  const f=((data.from||{}).list||[]).find(x=>x.trip===t.trip),g=((data.home||{}).list||[]).find(x=>x.trip===t.trip);
+  if(f)h+=`<div class="tpx">Shoreline South in ${Math.max(0,Math.round((f.t-n)/60000))} min${f.arr?' · UW at '+hm(f.arr):''}</div>`;
+  if(g)h+=`<div class="tpx">UW in ${Math.max(0,Math.round((g.t-n)/60000))} min${g.arr?' · Shoreline South at '+hm(g.arr):''}</div>`;
+  return h;
+}
+function drawTrains(trains){
+  const keep=new Set();
+  for(const t of trains){
+    const line=t.line==='2'?'2':'1',to=[t.lat,t.lon];keep.add(t.id);
+    let m=marks[t.id],b=t.b;const prev=m&&m._to;
+    if(!m){
+      m=marks[t.id]=L.marker(to,{icon:icon(line),keyboard:false}).bindPopup('',{className:'tp',minWidth:150,maxWidth:220}).addTo(map);
+      m.on('popupopen',()=>{m.setPopupContent(info(m));clearInterval(m._tick);m._tick=setInterval(()=>m.setPopupContent(info(m)),1000)});
+      m.on('popupclose',()=>clearInterval(m._tick));
+    }
+    else{const f=m.getLatLng();if(b==null&&f.distanceTo(to)>25)b=Math.round((Math.atan2((to[1]-f.lng)*Math.cos(to[0]*Math.PI/180),to[0]-f.lat)*180/Math.PI+360)%360);glide(m,to,POLL-1000)}
+    if(b==null)b=m._b;b=snap(line,to,b);m._b=b;
+    const ns=nearStation(to),still=!prev||map.distance(prev,to)<30;
+    m._stop=ns&&ns.d<120&&still?ns.s.name:null;m._to=to;aim(m,b,m._stop);
+    m._t=t;m._at=Date.now();if(m.isPopupOpen())m.setPopupContent(info(m));
+  }
+  for(const id in marks)if(!keep.has(id)){map.removeLayer(marks[id]);delete marks[id]}
+}
+
+/* loop */
+function inService(){
+  const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',weekday:'short',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date());
+  const v=k=>p.find(x=>x.type===k).value,d=v('weekday'),mins=+v('hour')*60+ +v('minute');
+  if(mins<45)return d!=='Mon';
+  if(d==='Sun')return mins>=345&&mins<1425;
+  return mins>=285;
+}
+function closed(){
+  data.from=data.home=null;
+  for(const k of ['from','home'])$('l-'+k).innerHTML='<p class="empty">No service right now</p>';
+  renderAlerts(null,true);drawTrains([]);
+  setStatus('Link is not running now. Live updates run 4:45 a.m. to 12:45 a.m. (Sunday 5:45 a.m. to 11:45 p.m.).');
+}
+async function tick(){
+  clearTimeout(timer);
+  if(document.hidden)return;
+  if(Date.now()-lastTouch>IDLE){paused=true;setStatus('Paused to save requests. Tap anywhere to resume.');return}
+  if(!inService()){closed();timer=setTimeout(tick,60000);return}
+  try{
+    if(!shapesDone){try{const r=await get('shapes');if(Array.isArray(r)){drawShapes(r);shapesDone=true}}catch(e){}}
+    const b=await get('board');
+    if(b.closed){closed();timer=setTimeout(tick,60000);return}
+    if(b.error)throw new Error(b.error);
+    const any=b.from||b.home;if(any)skew=any.now-Date.now();
+    data.from=b.from;data.home=b.home;
+    render();renderAlerts(b.alerts);drawTrains(b.trains||[]);
+    fails=0;setStatus('Live · updated '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}));
+  }catch(e){
+    const m=e&&e.message||'';
+    if(++fails>=2||m==='key')setStatus(m==='key'?'The data key was rejected.':m==='busy'?'Data service busy, retrying…':'Could not reach live data, retrying…',true);
+  }
+  timer=setTimeout(tick,POLL);
+}
+function touch(){lastTouch=Date.now();if(paused){paused=false;tick()}}
+for(const ev of ['pointerdown','keydown','scroll'])addEventListener(ev,touch,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastTouch=Date.now();paused=false;tick()}else clearTimeout(timer)});
+setInterval(()=>{if(!paused&&!document.hidden)render()},5000);
+tick();
+}
+</script>
+</body>
+</html>
