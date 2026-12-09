@@ -347,10 +347,12 @@ function stnHtml(cm){
 async function stnLoad(cm){
   try{const d=await get('stn&s='+encodeURIComponent(cm._s));if(!cm.isPopupOpen())return;cm._d=d.error?{err:1}:d}
   catch(e){if(!cm.isPopupOpen())return;if(!cm._d||cm._d.err)cm._d={err:1}}
+  const first=!cm._shown;cm._shown=true;
   cm.setPopupContent(stnHtml(cm));
+  const p=cm.getPopup();if(first&&p&&p._adjustPan)p._adjustPan();
 }
 function stnOpen(cm){
-  cm._d=null;cm.setPopupContent(stnHtml(cm));stnLoad(cm);
+  cm._d=null;cm._shown=false;cm.setPopupContent(stnHtml(cm));stnLoad(cm);
   clearInterval(cm._tick);let i=0;
   cm._tick=setInterval(()=>{if(document.hidden)return;if(++i%4===0)stnLoad(cm);else cm.setPopupContent(stnHtml(cm))},5000);
 }
